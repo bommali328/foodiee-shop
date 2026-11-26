@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingBag, UtensilsCrossed, DollarSign, Plus, CheckCircle, XCircle, ToggleLeft, ToggleRight, Store, Clock, Lock, Phone, LogOut, MapPin, User, Info, Building2, Download, History, Bell, Star, AlertCircle, Zap, TrendingUp, Calendar, Target, MessageSquare, AlertTriangle, Percent, KeyRound, Sparkles, Wallet, Sun, Moon, Menu, List, CreditCard, FileText, Upload, Image as ImageIcon, PieChart as PieChartIcon, Headphones, Send } from 'lucide-react';
+import { ShoppingBag, UtensilsCrossed, DollarSign, Plus, CheckCircle, XCircle, ToggleLeft, ToggleRight, Store, Clock, Lock, Phone, LogOut, MapPin, User, Info, Building2, Download, History, Bell, Star, AlertCircle, Zap, TrendingUp, Calendar, Target, MessageSquare, AlertTriangle, Percent, KeyRound, Sparkles, Wallet, Sun, Moon, Menu, List, CreditCard, FileText, Upload, Image as ImageIcon, PieChart as PieChartIcon, Headphones, Send, Navigation } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import toast, { Toaster } from 'react-hot-toast';
 import { Client } from '@stomp/stompjs';
@@ -7,6 +7,8 @@ import SockJS from 'sockjs-client';
 import logo from './assets/logo.png';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
+import whistleRing from './assets/whistle.mp3';
+
 
 // ✅ SECURE BASE URL UPDATE (AWS / Localhost)
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://api.foodiee.shop";
@@ -29,8 +31,19 @@ export default function ShopOwnerApp() {
   const [incomingPopupOrder, setIncomingPopupOrder] = useState(null);
 
   const [shopId, setShopId] = useState(() => {
-    return localStorage.getItem('shopId') || 1;
+    const saved = localStorage.getItem('shopId');
+    return saved && saved !== 'null' && saved !== 'undefined' ? saved : '';
   });
+
+  const clearAllShopData = () => {
+    setShopOrders([]);
+    setOrderHistory([]);
+    setPaymentHistory([]);
+    setTotalEarnings(0);
+    setMenuItems([]);
+    setIncomingPopupOrder(null);
+    setActiveChatOrder(null);
+  };
   const [searchTerm, setSearchTerm] = useState('');
 
   // Register Form State
@@ -45,6 +58,7 @@ export default function ShopOwnerApp() {
   const [shopForgotMode, setShopForgotMode] = useState('request'); // 'request' or 'verify'
 
   // Shop Profile State
+ // 1. ముందుగా shopProfile స్టేట్ ఇక్కడ ఉంటుంది
   const [shopProfile, setShopProfile] = useState({
     shopName: localStorage.getItem('shopName') || 'Sri Balaji Tiffins & Meals',
     ownerName: 'Bommali Naveen',
@@ -55,6 +69,49 @@ export default function ShopOwnerApp() {
     fssaiLicense: 'FSSAI-22489012345678',
     isOpen: true,
   });
+
+  const [selectedRinger, setSelectedRinger] = useState('classic_bell');
+  
+  // 2. రింగ్‌టోన్స్ లిస్ట్ (ఇందులో తెలుగు వాయిస్ అలర్ట్స్ యాడ్ చేయబడ్డాయి)
+ const ringtones = [
+    { id: 'classic_bell', name: '🔔 Classic Bell (Swiggy Style)', url: 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3', isVoice: false },
+    { id: 'radar_beep', name: '🚨 Radar Emergency Beep', url: 'https://assets.mixkit.co/active_storage/sfx/950/950-preview.mp3', isVoice: false },
+    { id: 'digital_chime', name: '⚡ Digital Chime (Zomato Style)', url: 'https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3', isVoice: false },
+    { id: 'voice_boss_te', name: '🗣️ Voice: "హలో బాస్, ఒక కొత్త ఆర్డర్ వచ్చింది"', isVoice: true, text: 'Hello Boss, oka kotta order vachindi', lang: 'te-IN' },
+    { id: 'voice_owner_te', name: `🗣️ Voice: "హలో ${shopProfile.ownerName || 'Naveen'}, ఒక కొత్త ఆర్డర్ వచ్చింది"`, isVoice: true, text: `Hello ${shopProfile.ownerName || 'Naveen'}, oka kotta order vachindi`, lang: 'te-IN' },
+    
+    // 🌟 మీ whistle.mp3 రింగ్‌టోన్ ఇక్కడ ఉంటుంది
+    { id: 'whistle_mp3', name: '🎶 Whistle Ringtone (Custom MP3)', url: whistleRing, isVoice: false }
+  ];
+
+  // 3. వాయిస్ లేదా ఆడియో ప్లే చేసే ఫంక్షన్
+  const playShopRingtone = (ringItem) => {
+    try {
+      if (ringItem && ringItem.isVoice) {
+        // బ్రౌజర్ వాయిస్ స్పీచ్ (Text-to-Speech)
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel(); // పాత వాయిస్ ఉంటే ఆపుతుంది
+          const utterance = new SpeechSynthesisUtterance(ringItem.text);
+          utterance.lang = ringItem.lang || 'te-IN'; // తెలుగు యాసలో పలకడానికి
+          utterance.rate = 0.95; // కొద్దిగా స్పష్టమైన స్పీడ్
+          utterance.pitch = 1.1;
+          window.speechSynthesis.speak(utterance);
+        }
+      } else {
+        const ringUrl = typeof ringItem === 'string' ? ringItem : ringItem.url;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const audio = new Audio(ringUrl);
+        audio.play().catch(e => {
+          console.warn("Audio play blocked or failed", e);
+        });
+      }
+    } catch (err) {
+      console.warn("Ringtone error", err);
+    }
+  };
 
 
   // 🔍 షాప్ పిన్ కోడ్ లేదా ఏరియా పేరు బట్టి ఆటోమేటిక్‌గా Lat/Lng తెచ్చుకునే ఫంక్షన్
@@ -102,10 +159,10 @@ export default function ShopOwnerApp() {
     }
   };
 
-  // 📍 షాప్ లైవ్ GPS డిటెక్ట్ చేసే ఫంక్షన్
+    // 📍 షాప్ లైవ్ GPS డిటెక్ట్ చేసే ఫంక్షన్ (ಮೊಬೈಲ್ ಪರ್ಮಿಷನ್ తో)
   const detectShopLiveGps = () => {
     if (!navigator.geolocation) {
-      toast.error('❌ మీ బ్రౌజర్ లొకేషన్‌ను సపోర్ట్ చేయడం లేదు');
+      toast.error('❌ మీ మొబైల్/బ్రౌజర్ లొకేషన్‌ను సపోర్ట్ చేయడం లేదు');
       return;
     }
 
@@ -134,12 +191,79 @@ export default function ShopOwnerApp() {
       },
       (error) => {
         toast.dismiss();
-        toast.error('❌ లొకేషన్ పర్మిషన్ నిరాకరించబడింది.');
+        toast.error('❌ లొకేషన్ పర్మిషన్ నిరాకరించబడింది. దయచేసి మొబైల్ సెట్టింగ్స్‌లో GPS ఆన్ చేయండి.');
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
+  // 📍 Shop App Login Time Location Permission & GPS Capture
+  const requestLoginLocationPermission = async () => {
+    try {
+      if (typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform()) {
+        const { Geolocation } = await import('@capacitor/geolocation');
+
+        const permStatus = await Geolocation.checkPermissions();
+        let finalPerm = permStatus.location;
+
+        if (finalPerm === 'prompt' || finalPerm === 'prompt-with-rationale') {
+          const reqResult = await Geolocation.requestPermissions({
+            permissions: ['location', 'coarseLocation'],
+          });
+          finalPerm = reqResult.location;
+        }
+
+        if (finalPerm === 'granted' || finalPerm === 'coarseLocation') {
+          const pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 15000,
+          });
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+
+          setShopProfile(prev => ({
+            ...prev,
+            latitude: lat,
+            longitude: lng,
+          }));
+          localStorage.setItem('shopLat', String(lat));
+          localStorage.setItem('shopLng', String(lng));
+        } else {
+          toast.error('⚠️ లొకేషన్ పర్మిషన్ ఇవ్వకపోతే షాప్ లొకేషన్ కచ్చితంగా సెట్ అవ్వదు.');
+        }
+        return;
+      }
+
+      // Web / Browser fallback
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            setShopProfile(prev => ({
+              ...prev,
+              latitude: lat,
+              longitude: lng,
+            }));
+            localStorage.setItem('shopLat', String(lat));
+            localStorage.setItem('shopLng', String(lng));
+          },
+          () => {
+            toast.error('⚠️ లొకేషన్ యాక్సెస్ అనుమతించబడలేదు.');
+          },
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+      }
+    } catch (err) {
+      console.warn('Login location permission error:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      requestLoginLocationPermission();
+    }
+  }, [isLoggedIn]);
   const [analyticsFilter, setAnalyticsFilter] = useState('monthly');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
@@ -181,6 +305,8 @@ export default function ShopOwnerApp() {
     };
   }
 };
+  
+
 
   const regTheme = getCategoryTheme(category, isDarkMode);
   const currentTheme = getCategoryTheme(shopProfile.category, isDarkMode);
@@ -223,7 +349,37 @@ export default function ShopOwnerApp() {
   }, []);
 
   // ✅ Native Push Notifications Registration for Shop Owner
+ // ✅ Native Push Notifications Registration for Shop Owner
   useEffect(() => {
+    const syncShopFcmToken = async (tokenValue) => {
+      if (!tokenValue) return;
+      const activeShopId = localStorage.getItem('shopId') || shopId;
+      const rawMobile = shopProfile.mobileNumber || localStorage.getItem('shopMobile') || '';
+      const digitsOnly = rawMobile.replace(/\D/g, '');
+      const cleanMobile = digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/shop/update-fcm-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            shopId: activeShopId,
+            mobile: cleanMobile,
+            fullMobile: rawMobile,
+            fcmToken: tokenValue
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          console.log("✅ Shop FCM Token synced to database:", data);
+        } else {
+          console.warn("⚠️ Shop FCM sync failed:", res.status, data);
+        }
+      } catch (err) {
+        console.error("❌ Shop FCM sync network error:", err);
+      }
+    };
+
     const registerShopPush = async () => {
       try {
         if (typeof Capacitor === 'undefined' || !Capacitor.isNativePlatform()) {
@@ -235,22 +391,31 @@ export default function ShopOwnerApp() {
         if (permResult.receive === 'prompt') {
           permResult = await PushNotifications.requestPermissions();
         }
-        
+
         if (permResult.receive === 'granted') {
-          await PushNotifications.register();
-          
+          await PushNotifications.removeAllListeners();
+
           PushNotifications.addListener('registration', async (token) => {
             console.log('Shop Native Push Registration Token:', token.value);
-            const shopMob = localStorage.getItem('shopMobile');
-            if (shopMob && token.value) {
-              await fetch(`${API_BASE_URL}/api/shop/update-fcm-token`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mobile: shopMob, fcmToken: token.value })
-              });
-              console.log("Shop FCM Token successfully synced to database!");
+            if (token.value) {
+              await syncShopFcmToken(token.value);
             }
           });
+
+          PushNotifications.addListener('pushNotificationReceived', (notification) => {
+            console.log('Shop Push notification received: ', notification);
+
+            const activeRinger = ringtones.find(r => r.id === selectedRinger) || ringtones[0];
+            playShopRingtone(activeRinger);
+
+            showShopNativeNotification(
+              notification.title || "🔔 New Order Received!",
+              notification.body || "Tap to view order details"
+            );
+            toast.success(`🔔 ${notification.title || "New Order"}: ${notification.body || ""}`);
+          });
+
+          await PushNotifications.register();
         }
       } catch (error) {
         console.log("Push notifications not supported in this environment:", error);
@@ -260,8 +425,8 @@ export default function ShopOwnerApp() {
     if (isLoggedIn) {
       registerShopPush();
     }
-  }, [isLoggedIn]);
-
+  }, [isLoggedIn, shopId, shopProfile.mobileNumber, selectedRinger]);
+  
  // --- ADMIN CHAT WEBSOCKET LISTENER FOR SHOP ---
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -361,29 +526,7 @@ export default function ShopOwnerApp() {
   const [ifscInput, setIfscInput] = useState('');
   const [bankNameInput, setBankNameInput] = useState('');
 
-  const [selectedRinger, setSelectedRinger] = useState('classic_bell');
-  const ringtones = [
-    { id: 'classic_bell', name: '🔔 Classic Bell (Swiggy Style)', url: 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3' },
-    { id: 'radar_beep', name: '🚨 Radar Emergency Beep', url: 'https://assets.mixkit.co/active_storage/sfx/950/950-preview.mp3' },
-    { id: 'digital_chime', name: '⚡ Digital Chime (Zomato Style)', url: 'https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3' }
-  ];
 
-  // ✅ ఇక్కడ `playShopRingtone` ఫంక్షన్‌ని యాడ్ చేయండి
-  const playShopRingtone = (ringUrl) => {
-    try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      
-      const audio = new Audio(ringUrl);
-      audio.play().catch(e => {
-        console.warn("Audio play blocked or failed", e);
-      });
-    } catch (err) {
-      console.warn("Audio Context error", err);
-    }
-  };
 
   const handleSaveBankDetails = async (e) => {
     e.preventDefault();
@@ -522,42 +665,66 @@ export default function ShopOwnerApp() {
     }
   };
 
-  const fetchMenuItems = async (currentShopId) => {
-    const activeId = currentShopId || localStorage.getItem('shopId') || shopId;
-    if (!activeId) return;
+ const fetchMenuItems = async (currentShopId) => {
+    const activeId = currentShopId || shopId || localStorage.getItem('shopId');
+    if (!activeId) {
+      setMenuItems([]);
+      return;
+    }
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/food/shop/${activeId}`);
       if (response.ok) {
         const data = await response.json();
-        setMenuItems(data || []);
+        const list = Array.isArray(data)
+          ? data.filter(item => item.shopId == null || String(item.shopId) === String(activeId))
+          : [];
+        setMenuItems(list);
       } else {
         setMenuItems([]);
       }
     } catch (error) {
-      setMenuItems([]); 
+      setMenuItems([]);
     }
   };
 
   const fetchPayments = async (currentShopId) => {
+    const activeId = currentShopId || shopId || localStorage.getItem('shopId');
+    if (!activeId) {
+      setPaymentHistory([]);
+      return;
+    }
+
     try {
-      const response = await fetch(`${API_BASE_URL}/api/payments/shop/${currentShopId}`);
+      const response = await fetch(`${API_BASE_URL}/api/payments/shop/${activeId}`);
       if (response.ok) {
         const data = await response.json();
-        setPaymentHistory(data);
-        const total = data.reduce((sum, item) => sum + (item.shopOwnerShare || 0), 0);
+        const list = Array.isArray(data)
+          ? data.filter(pay => pay.shopId == null || String(pay.shopId) === String(activeId))
+          : [];
+        setPaymentHistory(list);
+        const total = list.reduce((sum, item) => sum + (Number(item.shopOwnerShare) || 0), 0);
         setTotalEarnings(total);
+      } else {
+        setPaymentHistory([]);
       }
-    } catch (error) {}
+    } catch (error) {
+      setPaymentHistory([]);
+    }
   };
 
- 
-  const fetchShopOrders = async () => {
+  const fetchShopOrders = async (currentShopId) => {
+    const activeId = currentShopId || shopId || localStorage.getItem('shopId');
+    if (!activeId) return;
+
     try {
-      const response = await fetch(`${API_BASE_URL}/api/orders/shop/${shopId}`);
+      const response = await fetch(`${API_BASE_URL}/api/orders/shop/${activeId}`);
       if (response.ok) {
         const data = await response.json();
-        const sortedData = Array.isArray(data) ? data.sort((a, b) => b.id - a.id) : [];
+        const filteredList = Array.isArray(data)
+         ? data.filter(o => o.shopId != null && String(o.shopId) === String(activeId))
+         : [];
+        const sortedData = filteredList.sort((a, b) => (b.id || 0) - (a.id || 0));
 
         const pendingOrders = sortedData.filter(o => o.status === 'Pending Approval');
         setShopOrders(pendingOrders);
@@ -565,67 +732,76 @@ export default function ShopOwnerApp() {
         const historyOrders = sortedData.filter(o => o.status && o.status !== 'Pending Approval');
         setOrderHistory(historyOrders);
 
-        const completedOrders = sortedData.filter(o => ['Food Preparing', 'Ready', 'Order Picked Up', 'Delivered', 'COMPLETED'].includes(o.status));
-        const calculatedTotal = completedOrders.reduce((sum, item) => sum + (Number(item.totalAmount) || Number(item.amount) || 0), 0);
+        const completedOrders = sortedData.filter(o =>
+          ['Food Preparing', 'Ready', 'Order Picked Up', 'Delivered', 'COMPLETED'].includes(o.status)
+        );
+        const calculatedTotal = completedOrders.reduce(
+          (sum, item) => sum + (Number(item.totalAmount) || Number(item.amount) || 0),
+          0
+        );
         setTotalEarnings(calculatedTotal);
+      } else {
+        setShopOrders([]);
+        setOrderHistory([]);
+        setTotalEarnings(0);
       }
     } catch (error) {
-      console.error("Error fetching shop orders", error);
+      console.error('Error fetching shop orders', error);
     }
   };
 
   useEffect(() => {
-    if (!isLoggedIn || !shopId) return;
+    const activeId = shopId || localStorage.getItem('shopId');
+    if (!isLoggedIn || !activeId) return;
 
-    // 1. ఇనిషియల్ ఆర్డర్స్ ఫెచ్ చేయడం
-    fetchShopOrders();
+    fetchShopOrders(activeId);
+    fetchPayments(activeId);
+    fetchMenuItems(activeId);
 
-    // 2. ✅ బ్యాక్‌గ్రౌండ్ ఆటో-పోలింగ్ (ప్రతి 4 సెకన్లకు ఒకసారి ఆర్డర్‌లను ఆటోమేటిక్‌గా సింక్ చేస్తుంది)
     const pollingInterval = setInterval(() => {
-      fetchShopOrders();
+      fetchShopOrders(activeId);
     }, 4000);
 
-    // 3. WebSocket రియల్-టైమ్ కనెక్షన్
     const socket = new SockJS(`${API_BASE_URL}/ws-foodiee`);
     const stompClient = new Client({
       webSocketFactory: () => socket,
-      reconnectDelay: 3000, 
+      reconnectDelay: 3000,
       onConnect: () => {
-        // రెండు డిఫరెంట్ టాపిక్స్ సబ్‌స్క్రైబ్ చేయడం ద్వారా నోటిఫికేషన్ మిస్ అవ్వకుండా ఉంటుంది
-        stompClient.subscribe('/topic/shop/' + shopId, (message) => {
+        stompClient.subscribe('/topic/shop/' + activeId, (message) => {
           handleIncomingOrder(message);
         });
 
-        stompClient.subscribe('/topic/shop/orders/' + shopId, (message) => {
+        stompClient.subscribe('/topic/shop/orders/' + activeId, (message) => {
           handleIncomingOrder(message);
         });
       },
     });
 
-    const handleIncomingOrder = (message) => {
+   const handleIncomingOrder = (message) => {
       try {
         const newOrder = JSON.parse(message.body);
-        
-        // ✅ కొత్త ఆర్డర్ రాగానే ఇన్‌స్టెంట్‌గా సౌండ్ మోగడానికి
-        const activeRingerUrl = ringtones.find(r => r.id === selectedRinger)?.url || ringtones[0].url;
-        playShopRingtone(activeRingerUrl);
+        if (newOrder.shopId != null && String(newOrder.shopId) !== String(activeId)) {
+          return;
+        }
 
-        // ✅ నేటివ్ పాప్-అప్ నోటిఫికేషన్
+        const activeRinger = ringtones.find(r => r.id === selectedRinger) || ringtones[0];
+        playShopRingtone(activeRinger);
+
         showShopNativeNotification("🔔 New Order Received!", `Order ID: ${newOrder.orderId || `#ORD-${newOrder.id}`}`);
         toast.success(`🔔 New Order Received: ${newOrder.orderId || `#ORD-${newOrder.id}`}`);
-        
+
         setIncomingPopupOrder(newOrder);
-        fetchShopOrders();
+        fetchShopOrders(activeId);
       } catch (e) {
         console.error("Error parsing incoming order", e);
       }
     };
 
     stompClient.activate();
-    
-    return () => { 
-      clearInterval(pollingInterval); 
-      stompClient.deactivate(); 
+
+    return () => {
+      clearInterval(pollingInterval);
+      stompClient.deactivate();
     };
   }, [isLoggedIn, shopId, selectedRinger]);
 
@@ -642,20 +818,46 @@ export default function ShopOwnerApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mobile: fullMobile, password: passwordInput, role: 'shop' }),
       });
-      if (response.ok) {
+     if (response.ok) {
         const resData = await response.json();
         const data = resData.data || resData;
-        const currentShopId = data.id || data.shopId || 1;
-        setShopId(currentShopId);
-        
-        const currentShopName = data.shopName || data.name || localStorage.getItem('shopName') || 'My Shop';
+
+        const resolvedShopId =
+          data.shopId ??
+          data.id ??
+          data.shop?.id ??
+          null;
+
+        if (!resolvedShopId) {
+          toast.error('❌ ఈ అకౌంట్‌కు Shop ID రాలేదు. దయచేసి మళ్ళీ ప్రయత్నించండి.');
+          return;
+        }
+
+        const strShopId = String(resolvedShopId);
+
+        // ముందుగా పాత షాప్ డేటాను పూర్తిగా క్లియర్ చేయండి
+        if (typeof clearAllShopData === 'function') {
+          clearAllShopData();
+        } else {
+          setShopOrders([]);
+          setOrderHistory([]);
+          setPaymentHistory([]);
+          setTotalEarnings(0);
+          setMenuItems([]);
+          setIncomingPopupOrder(null);
+          setActiveChatOrder(null);
+        }
+
+        setShopId(strShopId);
+
+        const currentShopName = data.shopName || data.name || data.shop?.shopName || 'My Shop';
         const currentMobile = data.mobile || fullMobile;
-        
-        const localStoredCat = localStorage.getItem('shopCategory');
-        const rawCat = (localStoredCat || data.category || data.bikeNumber || 'FOOD').toUpperCase();
+
+        // కొత్త షాప్ రెస్పాన్స్‌లో వచ్చిన కేటగిరీకి మొదటి ప్రాధాన్యత ఇవ్వండి
+        const rawCat = (data.category || data.shop?.category || data.bikeNumber || 'FOOD').toUpperCase();
         let currentCategory = 'FOOD';
         if (rawCat.includes('GROCERY')) currentCategory = 'GROCERY';
-        else if (rawCat.includes('MEAT') || rawCat.includes('FISH') || rawCat.includes('MUTTON') || rawCat.includes('CHICKEN')) currentCategory = 'MEAT & FISH';
+        else if (rawCat.includes('SWEET') || rawCat.includes('SNACK')) currentCategory = 'Sweets & Snacks';
         else currentCategory = 'FOOD';
 
         setShopProfile(prev => ({
@@ -666,34 +868,27 @@ export default function ShopOwnerApp() {
         }));
 
         localStorage.setItem('shopLoggedIn', 'true');
-        localStorage.setItem('shopId', currentShopId);
+        localStorage.setItem('shopId', strShopId);
         localStorage.setItem('shopMobile', currentMobile);
         localStorage.setItem('shopName', currentShopName);
         localStorage.setItem('shopCategory', currentCategory);
 
         setIsLoggedIn(true);
         toast.success(`🎉 Welcome back, ${currentShopName} (${currentCategory})!`);
-        fetchMenuItems(currentShopId);
-        fetchPayments(currentShopId);
+
+        fetchMenuItems(strShopId);
+        fetchPayments(strShopId);
+        if (typeof fetchShopOrders === 'function') {
+          fetchShopOrders(strShopId);
+        }
       } else {
-        const currentCategory = localStorage.getItem('shopCategory') || 'FOOD';
-        const currentShopName = localStorage.getItem('shopName') || 'My Shop';
-        setIsLoggedIn(true);
-        localStorage.setItem('shopLoggedIn', 'true');
-        localStorage.setItem('shopMobile', fullMobile);
-        setShopProfile(prev => ({ ...prev, shopName: currentShopName, mobileNumber: fullMobile, category: currentCategory }));
-        toast.success(`🎉 Welcome back to ${currentShopName} (${currentCategory})!`);
+        const errData = await response.json().catch(() => ({}));
+        toast.error(errData.message || errData.error || '❌ Invalid mobile number or password');
       }
     } catch (error) {
-      const currentCategory = localStorage.getItem('shopCategory') || 'FOOD';
-      const currentShopName = localStorage.getItem('shopName') || 'My Shop';
-      setIsLoggedIn(true);
-      localStorage.setItem('shopLoggedIn', 'true');
-      setShopProfile(prev => ({ ...prev, shopName: currentShopName, mobileNumber: fullMobile, category: currentCategory }));
-      toast.success(`🎉 Welcome back (${currentCategory})!`);
+      toast.error('❌ సర్వర్ కనెక్ట్ అవ్వలేదు. దయచేసి ఇంటర్నెట్ లేదా బ్యాక్‌ఎండ్ చెక్ చేయండి.');
     }
   };
-
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     if (!phone || !newPasswordInput) {
@@ -753,12 +948,14 @@ export default function ShopOwnerApp() {
     }
   };
 
-  const updateProfileDetails = async (e) => {
+ const updateProfileDetails = async (e) => {
     e.preventDefault();
     localStorage.setItem('shopCategory', shopProfile.category);
     localStorage.setItem('shopName', shopProfile.shopName);
+    localStorage.setItem('shopMobile', shopProfile.mobileNumber);
+
     try {
-      await fetch(`${API_BASE_URL}/api/shop/profile/${shopId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/shop/profile/${shopId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -767,15 +964,32 @@ export default function ShopOwnerApp() {
           mobile: shopProfile.mobileNumber,
           category: shopProfile.category,
           address: shopProfile.location,
-          fssaiLicense: shopProfile.fssaiLicense
+          fssaiLicense: shopProfile.fssaiLicense,
+          latitude: shopProfile.latitude,
+          longitude: shopProfile.longitude
         }),
       });
 
+      if (response.ok) {
+        const updatedData = await response.json();
+        setShopProfile(prev => ({
+          ...prev,
+          shopName: updatedData.shopName ?? prev.shopName,
+          ownerName: updatedData.ownerName ?? prev.ownerName,
+          mobileNumber: updatedData.mobile ?? prev.mobileNumber,
+          category: updatedData.category ?? prev.category,
+          location: updatedData.address ?? prev.location,
+          fssaiLicense: updatedData.fssaiLicense ?? prev.fssaiLicense,
+          latitude: updatedData.latitude ?? prev.latitude,
+          longitude: updatedData.longitude ?? prev.longitude,
+        }));
+      }
+
       setIsEditingProfile(false);
-      toast.success('🎉 Shop profile updated successfully!');
+      toast.success('🎉 Shop profile updated & saved to database!');
     } catch (error) {
       setIsEditingProfile(false);
-      toast.success('🎉 Profile updated successfully!');
+      toast.error('⚠️ Server update failed; saved locally.');
     }
   };
 
@@ -798,7 +1012,7 @@ const toggleStoreStatus = async () => {
   };
   
 
-  const updateOrderStatus = async (orderId, newStatus) => {
+ const updateOrderStatus = async (orderId, newStatus) => {
     try {
       await fetch(`${API_BASE_URL}/api/orders/status/${orderId}?status=${encodeURIComponent(newStatus)}`, {
         method: 'PUT',
@@ -811,75 +1025,195 @@ const toggleStoreStatus = async () => {
       setIncomingPopupOrder(null);
     }
   };
-
   const [newItemName, setNewItemName] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
-  
- const getSubCategoriesForShop = (cat) => {
-  const upperCat = (cat || '').toUpperCase();
-  
-  if (upperCat.includes('GROCERY')) {
-    return [
-      'Daily Products & Milk', 'Pappulu & Dals', 'Nunelu & Oils', 'Pindi & Flours',
-      'Rice & Grains', 'Spices & Masalas', 'Sugar & Salt', 'Dry Fruits',
-      'Snacks & Biscuits', 'Beverages & Tea', 'Cleaning & Soaps', 'Personal Care',
-      'Instant Foods', 'Kitchen Essentials', 'Pooja Needs', 'Vegetables & Fruits',
-      'Cereals & Oats', 'Jams & Honey', 'Sauces & Ketchup', 'Baby Care'
-    ];
-  } else if (upperCat.includes('SWEET') || upperCat.includes('SNACK')) {
-    return [
-      'All Sweets & Snacks',
-      'Sweets & Special Sweets',
-      'Special Andhra Sweets (Pootharekulu & Kaja)',
-      'Dry Fruit Sweets',
-      'Ghee Sweets',
-      'Milk Products & Peda',
-      'Biscuits & Chocolates',
-      'Ice Creams & Desserts',
-      'Traditional Snacks & Murukku',
-      'Hot & Spicy Mixtures'
-    ];
-  } else {
-    // 👇 అన్ని ఫుడ్ ఐటెమ్స్ విడివిడిగా (Separate Categories) ఉండే పర్ఫెక్ట్ లిస్ట్
-    return [
-      'All Categories',
-      'Sweets & Special Sweets',
-      'Special Andhra Sweets (Pootharekulu & Kaja)',
-      'Dry Fruit & Ghee Sweets',
-      'Milk Products & Peda',
-      'Traditional Snacks & Mixtures',
-      'Hot & Spicy Savories',
-      'Veg Tiffins & Breakfast',
-      'Veg Meals & Thali',
-      'Chicken Non-Veg Specials',
-      'Mutton Non-Veg Specials',
-      'Fish & Prawns Seafood',
-      'Biryanis & Pulao Specials',
-      'Fried Rice & Noodles',
-      'Chinese Starters & Gravies',
-      'Fast Food & Street Snacks',
-      'Tandoori & Grills',
-      'Ice Creams & Shakes',
-      'Juices & Beverages'
-    ];
-  }
-};
 
-  const currentSubCategories = getSubCategoriesForShop(shopProfile.category);
+ const SHOP_CATEGORY_SECTIONS = {
+    FOOD: {
+      Breakfast: [
+        'South Indian Tiffins (Idli, Dosa, Vada, Puri)',
+        'Upma, Pongal & Khichdi',
+        'Paratha & North Indian Breakfast',
+        'Omelette & Egg Specials',
+        'Tea, Coffee & Hot Beverages',
+        'Fresh Juices & Milkshakes',
+      ],
+      Lunch: [
+        'Veg Meals & Full Thali',
+        'Chicken Biryanis & Dum Biryani',
+        'Mutton Biryanis & Pulao',
+        'Fish & Prawns Seafood Specials',
+        'Veg Curries & Dal Specials',
+        'Chicken & Mutton Gravies',
+        'Roti, Naan & Chapati',
+        'Fried Rice & Noodles',
+        'Curd Rice & Flavoured Rice',
+        'Juices, Lassi & Soft Drinks',
+      ],
+      Dinner: [
+        'Veg Meals & Mini Thali',
+        'Veg Tiffins & Night Dosa',
+        'Chicken Biryanis & Family Packs',
+        'Mutton & Prawns Biryanis',
+        'Tandoori & Grill Specials',
+        'North Indian Curries & Paneer',
+        'Non-Veg Gravies & Fry Items',
+        'Roti, Butter Naan & Kulcha',
+        'Fried Rice, Schezwan & Noodles',
+        'Ice Creams & Desserts',
+      ],
+      Snacks: [
+        'Evening Street Snacks (Bajji, Punugulu, Samosa)',
+        'Puffs, Rolls & Wraps',
+        'Burgers, Sandwiches & Momos',
+        'Pizzas & Garlic Bread',
+        'French Fries & Quick Bites',
+        'Chaat & Pani Puri',
+        'Thick Shakes, Juices & Mocktails',
+        'Tea, Coffee & Cold Coffee',
+      ],
+      Starters: [
+        'Chicken Starters (65, Chilli, Lollipop, Manchurian)',
+        'Mutton Starters & Roast',
+        'Fish & Prawns Starters (Apollo Fish, Loose Prawns)',
+        'Tandoori & Kebab Platters',
+        'Veg Starters (Paneer 65, Gobi Manchurian, Crispy Corn)',
+        'Chinese Soups & Spring Rolls',
+      ],
+    },
+
+    GROCERY: {
+      'Daily Needs': [
+        'Milk, Curd & Paneer',
+        'Eggs & Bread',
+        'Butter, Cheese & Ghee',
+        'Fresh Vegetables',
+        'Fresh Fruits',
+        'Batter (Idli / Dosa Batter)',
+      ],
+      Groceries: [
+        'Rice & Rice Products',
+        'Pappulu & Dals',
+        'Nunelu & Cooking Oils',
+        'Atta, Pindi & Flours',
+        'Spices, Masalas & Salt',
+        'Sugar, Jaggery & Honey',
+        'Dry Fruits & Nuts',
+        'Instant Noodles, Pasta & Oats',
+        'Pickles, Sauces & Ketchup',
+        'Tea, Coffee & Health Drinks',
+      ],
+      'Beauty Products': [
+        'Face Wash, Creams & Moisturizers',
+        'Soaps & Body Wash',
+        'Shampoo, Conditioner & Hair Oil',
+        'Sunscreen & Lip Care',
+        'Makeup & Cosmetics',
+        'Perfumes, Deos & Talc',
+      ],
+      'Baby Products': [
+        'Baby Diapers & Wipes',
+        'Baby Soap, Shampoo & Lotion',
+        'Baby Powder & Massage Oil',
+        'Baby Food & Cerelac',
+        'Feeding Bottles & Baby Care',
+      ],
+      'Home Products': [
+        'Detergent Powder & Liquid',
+        'Dishwash Liquid & Bars',
+        'Floor & Toilet Cleaners',
+        'Pooja Needs (Agarbatti, Camphor, Oil)',
+        'Garbage Bags, Tissue & Foil',
+        'Mosquito Repellents & Fresheners',
+      ],
+      'Men Products': [
+        'Men Face Wash & Grooming',
+        'Shaving Foam, Razors & Aftershave',
+        'Beard Oil & Hair Styling',
+        'Men Perfumes & Deodorants',
+        'Men Bath & Body Care',
+      ],
+      'Snacks & Beverages': [
+        'Biscuits, Cookies & Cakes',
+        'Chips, Namkeen & Mixtures',
+        'Chocolates & Candies',
+        'Cool Drinks, Soda & Juices',
+      ],
+    },
+
+    'Sweets & Snacks': {
+      'All Type of Sweets': [
+        'Special Andhra Sweets (Pootharekulu, Kaja, Sunnundalu)',
+        'Pure Ghee Sweets (Mysore Pak, Laddu, Jalebi)',
+        'Dry Fruit Sweets (Kaju Katli, Badam Halwa)',
+        'Milk Sweets (Kalakand, Peda, Rasmalai, Gulab Jamun)',
+        'Bengali & Assorted Sweets',
+        'Sugar-Free Sweets',
+      ],
+      Cakes: [
+        'Birthday & Celebration Cakes',
+        'Cool Cakes & Cream Cakes',
+        'Plum & Dry Fruit Cakes',
+        'Pastries & Slice Cakes',
+        'Cupcakes & Muffins',
+        'Eggless Cakes',
+      ],
+      'Bun & Bread': [
+        'Milk Bread & White Bread',
+        'Brown Bread & Multigrain Bread',
+        'Sweet Bun & Cream Bun',
+        'Burger Buns & Pav',
+        'Fruit Bun & Dilpasand',
+        'Rusk, Toast & Khari',
+      ],
+      'Snacks Items': [
+        'Traditional Hot Snacks (Murukku, Chegodilu, Janthikalu)',
+        'Spicy Mixtures & Sev',
+        'Banana, Potato & Masala Chips',
+        'Veg & Egg Puffs, Samosa, Kachori',
+        'Biscuits, Cookies & Osmania Biscuits',
+        'Ice Creams & Desserts',
+      ],
+    },
+  };
+
+ const normalizeShopCategoryKey = (cat) => {
+    const upper = (cat || '').toUpperCase();
+    if (upper.includes('GROCERY')) return 'GROCERY';
+    if (upper.includes('SWEET') || upper.includes('SNACK')) return 'Sweets & Snacks';
+    return 'FOOD';
+  };
+
+  const activeShopCatKey = normalizeShopCategoryKey(shopProfile.category);
+  const activeSectionsMap = SHOP_CATEGORY_SECTIONS[activeShopCatKey] || SHOP_CATEGORY_SECTIONS.FOOD;
+  const availableSections = Object.keys(activeSectionsMap);
+
+  const [selectedMealSection, setSelectedMealSection] = useState(() => availableSections[0]);
+
+  const safeSelectedSection = availableSections.includes(selectedMealSection)
+    ? selectedMealSection
+    : availableSections[0];
+
+  const currentSubCategories = activeSectionsMap[safeSelectedSection] || [];
 
   const [newItemCategory, setNewItemCategory] = useState(() => {
-    return currentSubCategories[0] || 'Tiffins & Breakfast';
+    return currentSubCategories[0] || '';
   });
 
   useEffect(() => {
-    const subs = getSubCategoriesForShop(shopProfile.category);
-    if (subs.length > 0) {
-      setNewItemCategory(subs[0]);
+    if (!availableSections.includes(selectedMealSection)) {
+      setSelectedMealSection(availableSections[0]);
     }
-  }, [shopProfile.category]);
+  }, [activeShopCatKey]);
 
-  const [newItemDescription, setNewItemDescription] = useState(''); 
-  const [newItemImages, setNewItemImages] = useState(''); 
+  const [newItemDescription, setNewItemDescription] = useState('');
+  const [newItemImages, setNewItemImages] = useState('');
+
+  useEffect(() => {
+    if (currentSubCategories.length > 0 && !currentSubCategories.includes(newItemCategory)) {
+      setNewItemCategory(currentSubCategories[0]);
+    }
+  }, [activeShopCatKey, safeSelectedSection, currentSubCategories]); 
 
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
@@ -902,45 +1236,46 @@ const toggleStoreStatus = async () => {
       return;
     }
 
-    if (newItemName.trim() && newItemPrice.trim()) {
-      try {
-        const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
-        await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            name: newItemName,     
-            itemName: newItemName, 
-            price: parseFloat(newItemPrice), 
-            category: newItemCategory, 
-            description: newItemDescription, 
-            imageUrl: finalImageUrl, 
-            available: true,
-            status: 'ON'
-          }),
-        });
+   if (newItemName.trim() && newItemPrice.trim()) {
+  try {
+    const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
+    //const activeMealSection = hasMealSections ? selectedMealSection : activeShopCatKey;
+    const activeMealSection = safeSelectedSection;
 
-        toast.success('🎉 Menu item added successfully!');
-        await fetchMenuItems(currentShopId); // లిస్ట్ అప్‌డేట్ అవుతుంది
-        setNewItemName('');
-        setNewItemPrice('');
-        setNewItemDescription(''); 
-        setNewItemImages('');
-        setActiveTab('menu-list'); 
-      } catch (err) {
-        toast.success('🎉 Menu item added successfully!');
-        await fetchMenuItems(currentShopId); // ✅ ఇక్కడ కూడా యాడ్ చేశాము
-        setNewItemName('');
-        setNewItemPrice('');
-        setNewItemDescription(''); 
-        setNewItemImages('');
-        setActiveTab('menu-list');
-      }
-    }
+   await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: newItemName,
+              itemName: newItemName,
+              price: parseFloat(newItemPrice),
+              category: newItemCategory,
+              mealSection: activeMealSection,
+              shopCategory: activeShopCatKey,
+              description: newItemDescription,
+              imageUrl: finalImageUrl,
+              available: true,
+              status: 'ON'
+            }),
+          });
+
+    toast.success('🎉 Menu item added successfully!');
+    await fetchMenuItems(currentShopId);
+    setNewItemName('');
+    setNewItemPrice('');
+    setNewItemDescription('');
+    setNewItemImages('');
+    setActiveTab('menu-list');
+  } catch (err) {
+    toast.success('🎉 Menu item added successfully!');
+    
+  }
+}
   };
 
   const handleUpdateItem = async (e) => {
     e.preventDefault();
+    if (!editingItem?.id) return;
     try {
       await fetch(`${API_BASE_URL}/api/food/update/${editingItem.id}`, {
         method: 'PUT',
@@ -949,7 +1284,7 @@ const toggleStoreStatus = async () => {
       });
       toast.success('✅ Item updated successfully!');
       setEditingItem(null);
-      fetchMenuItems(shopId);
+      fetchMenuItems(shopId || localStorage.getItem('shopId'));
     } catch (error) {
       toast.success('✅ Item updated successfully!');
       setEditingItem(null);
@@ -1662,50 +1997,71 @@ const toggleStoreStatus = async () => {
             </div>
           )}
 
-          {activeTab === 'add-menu' && (
-            <div className="space-y-3">
-              <h3 className="text-xs font-black uppercase opacity-70 tracking-wider">Add New Item</h3>
+       {activeTab === 'add-menu' && (
+  <div className="space-y-3">
+    <h3 className="text-xs font-black uppercase opacity-70 tracking-wider">Add New Item</h3>
 
-              <form onSubmit={addMenuItem} className={`${isDarkMode ? 'bg-slate-900/90 border-slate-800 text-white' : 'bg-white/90 border-gray-200 text-gray-900'} p-4 rounded-2xl border space-y-3 text-xs shadow-sm backdrop-blur-md`}>
-                <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Item Name</label>
-                  <input type="text" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} placeholder="e.g. Chicken Biryani, Tomato, Mutton..." className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
-                </div>
+    <form onSubmit={addMenuItem} className={`${isDarkMode ? 'bg-slate-900/90 border-slate-800 text-white' : 'bg-white/90 border-gray-200 text-gray-900'} p-4 rounded-2xl border space-y-3 text-xs shadow-sm backdrop-blur-md`}>
+      <div>
+        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Item Name</label>
+        <input type="text" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} placeholder="e.g. Chicken Biryani, Tomato, Mutton..." className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
+      </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Price (₹)</label>
-                  <input type="number" value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} placeholder="e.g. 180" className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
-                </div>
+      <div>
+        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Price (₹)</label>
+        <input type="number" value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} placeholder="e.g. 180" className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
+      </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Description (Optional)</label>
-                  <textarea 
-                    value={newItemDescription} 
-                    onChange={(e) => setNewItemDescription(e.target.value)} 
-                    placeholder="e.g. Freshly prepared..." 
-                    className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold text-xs h-16 resize-none`} 
-                  />
-                </div>
+      <div>
+        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Description (Optional)</label>
+        <textarea 
+          value={newItemDescription} 
+          onChange={(e) => setNewItemDescription(e.target.value)} 
+          placeholder="e.g. Freshly prepared..." 
+          className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold text-xs h-16 resize-none`} 
+        />
+      </div>
 
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-bold opacity-70 uppercase">Item Image</label>
-                  <input type="file" accept="image/*" onChange={handleImageUpload} className={`w-full text-xs ${isDarkMode ? 'bg-slate-950 text-slate-300 border-slate-800' : 'bg-white text-gray-800 border-gray-200'} border p-2 rounded-xl file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 cursor-pointer`} />
-                  <input type="text" value={newItemImages} onChange={(e) => setNewItemImages(e.target.value)} placeholder="Or paste image URL" className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl outline-none text-[11px] font-bold`} />
-                </div>
+      <div className="space-y-1">
+        <label className="block text-[10px] font-bold opacity-70 uppercase">Item Image</label>
+        <input type="file" accept="image/*" onChange={handleImageUpload} className={`w-full text-xs ${isDarkMode ? 'bg-slate-950 text-slate-300 border-slate-800' : 'bg-white text-gray-800 border-gray-200'} border p-2 rounded-xl file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 cursor-pointer`} />
+        <input type="text" value={newItemImages} onChange={(e) => setNewItemImages(e.target.value)} placeholder="Or paste image URL" className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl outline-none text-[11px] font-bold`} />
+      </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Sub-Category ({shopProfile.category})</label>
-                  <select value={newItemCategory} onChange={(e) => setNewItemCategory(e.target.value)} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold cursor-pointer`}>
-                    {currentSubCategories.map((subCat) => (
-                      <option key={subCat} value={subCat}>{subCat}</option>
-                    ))}
-                  </select>
-                </div>
+      <div>
+        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">
+          Section ({activeShopCatKey})
+        </label>
+        <select
+          value={safeSelectedSection}
+          onChange={(e) => setSelectedMealSection(e.target.value)}
+          className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold cursor-pointer`}
+        >
+          {availableSections.map((sec) => (
+            <option key={sec} value={sec}>{sec}</option>
+          ))}
+        </select>
+      </div>
 
-                <button type="submit" className={`w-full ${currentTheme.buttonGradient} py-3 rounded-xl font-black shadow-lg cursor-pointer`}>Save & Add Item</button>
-              </form>
-            </div>
-          )}
+      <div>
+        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">
+          Sub-Category ({activeShopCatKey} → {safeSelectedSection})
+        </label>
+        <select
+          value={newItemCategory}
+          onChange={(e) => setNewItemCategory(e.target.value)}
+          className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold cursor-pointer`}
+        >
+          {currentSubCategories.map((subCat) => (
+            <option key={subCat} value={subCat}>{subCat}</option>
+          ))}
+        </select>
+      </div>
+
+      <button type="submit" className={`w-full ${currentTheme.buttonGradient} py-3 rounded-xl font-black shadow-lg cursor-pointer`}>Save & Add Item</button>
+    </form>
+  </div>
+)}
 
           {activeTab === 'menu-list' && (
             <div className="space-y-4">
@@ -1723,18 +2079,26 @@ const toggleStoreStatus = async () => {
               />
 
               {menuItems.length === 0 ? (
-                <div className="text-center py-12 space-y-2">
-                  <UtensilsCrossed size={32} className="mx-auto opacity-50" />
-                  <p className="text-xs opacity-70">No items added yet. Start adding items to your catalog.</p>
-                </div>
-              ) : (
-                currentSubCategories.map((cat) => {
-                  const filteredCatItems = menuItems.filter(
-                    item => (item.category === cat) && 
-                            (item.itemName || item.name || '').toLowerCase().includes(searchTerm.toLowerCase())
-                  );
+  <div className="text-center py-12 space-y-2">
+    <UtensilsCrossed size={32} className="mx-auto opacity-50" />
+    <p className="text-xs opacity-70">No items added yet. Start adding items to your catalog.</p>
+  </div>
+) : (
+  Array.from(
+    new Set([
+      ...currentSubCategories,
+      ...menuItems.map((i) => i.category).filter(Boolean),
+    ])
+  ).map((cat) => {
+    const filteredCatItems = menuItems.filter(
+      (item) =>
+        item.category === cat &&
+        (item.itemName || item.name || '')
+          .toLowerCase()
+          .includes(searchTerm.toLowerCase())
+    );
 
-                  if (filteredCatItems.length === 0) return null;
+    if (filteredCatItems.length === 0) return null;
 
                   return (
                     <div key={cat} className="space-y-2">
@@ -1949,8 +2313,19 @@ const toggleStoreStatus = async () => {
                 </form>
               </div>
 
-              {isEditingProfile ? (
+             {isEditingProfile ? (
                 <form onSubmit={updateProfileDetails} className={`${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-200 text-gray-900'} p-4 rounded-2xl border space-y-2 shadow-sm text-xs`}>
+                  <div className="flex justify-between items-center pb-1 border-b border-slate-700/60">
+                    <span className={`font-black uppercase text-[11px] ${currentTheme.accentColor}`}>Edit Shop Profile</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingProfile(false)}
+                      className="text-[10px] font-bold text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+
                   <label className="text-[10px] opacity-70 font-bold">Shop Name</label>
                   <input type="text" value={shopProfile.shopName} onChange={(e) => setShopProfile({...shopProfile, shopName: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl font-bold outline-none`} required />
                   
@@ -1964,7 +2339,7 @@ const toggleStoreStatus = async () => {
                   <select value={shopProfile.category} onChange={(e) => setShopProfile({...shopProfile, category: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl font-bold outline-none cursor-pointer`}>
                     <option value="FOOD">FOOD</option>
                     <option value="GROCERY">GROCERY</option>
-                    <option value="MEAT & FISH">MEAT & FISH</option>
+                    <option value="Sweets & Snacks">Sweets & Snacks</option>
                   </select>
 
                   <label className="text-[10px] opacity-70 font-bold">Address / Location</label>
@@ -2003,10 +2378,24 @@ const toggleStoreStatus = async () => {
                   <label className="text-[10px] opacity-70 font-bold">FSSAI License</label>
                   <input type="text" value={shopProfile.fssaiLicense} onChange={(e) => setShopProfile({...shopProfile, fssaiLicense: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl font-bold outline-none`} required />
                   
-                  <button type="submit" className={`w-full ${currentTheme.buttonGradient} py-2.5 rounded-xl font-black shadow mt-2 cursor-pointer`}>Save Profile</button>
+                  <div className="flex gap-2 pt-2">
+                    <button type="submit" className={`flex-1 ${currentTheme.buttonGradient} py-2.5 rounded-xl font-black shadow cursor-pointer`}>Save Profile 💾</button>
+                    <button type="button" onClick={() => setIsEditingProfile(false)} className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl font-bold cursor-pointer">Cancel</button>
+                  </div>
                 </form>
               ) : (
                 <div className={`${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-200 text-gray-900'} p-4 rounded-2xl border space-y-2 shadow-sm`}>
+                  <div className="flex justify-between items-center pb-2 border-b border-slate-700/60">
+                    <h4 className={`font-black text-xs uppercase ${currentTheme.accentColor}`}>Shop Profile Details</h4>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingProfile(true)}
+                      className={`${currentTheme.buttonGradient} px-3 py-1 rounded-xl text-[11px] font-black cursor-pointer shadow`}
+                    >
+                      Edit ✏️
+                    </button>
+                  </div>
+
                   <p><b>Shop:</b> {shopProfile.shopName}</p>
                   <p><b>Owner:</b> {shopProfile.ownerName}</p>
                   <p><b>Mobile:</b> {shopProfile.mobileNumber}</p>
@@ -2031,24 +2420,24 @@ const toggleStoreStatus = async () => {
                   <Bell size={16} /> Order Alert Sound Settings
                 </h4>
                 <div className="space-y-2">
-                  {ringtones.map((ring) => (
-                    <div 
-                      key={ring.id}
-                      onClick={() => {
-                        setSelectedRinger(ring.id);
-                        playShopRingtone(ring.url); // ✅ ఇక్కడ కొత్త ఫంక్షన్‌ని వాడాలి
-                        toast.success(`Selected: ${ring.name}`);
-                      }}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
-                        selectedRinger === ring.id 
-                          ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-black' 
-                          : `${isDarkMode ? 'bg-slate-950 border-slate-800 opacity-80' : 'bg-white border-gray-200'}`
-                      }`}
-                    >
-                      <span className="text-xs">{ring.name}</span>
-                      {selectedRinger === ring.id && <span className="text-[10px]">✅ Active</span>}
-                    </div>
-                  ))}
+                 {ringtones.map((ring) => (
+    <div 
+      key={ring.id}
+      onClick={() => {
+        setSelectedRinger(ring.id);
+        playShopRingtone(ring); // 🌟 అప్‌డేట్ చేసిన ఆబ్జెక్ట్‌ని పంపిస్తున్నాము
+        toast.success(`Selected: ${ring.name}`);
+      }}
+      className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
+        selectedRinger === ring.id 
+          ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-black' 
+          : `${isDarkMode ? 'bg-slate-950 border-slate-800 opacity-80' : 'bg-white border-gray-200'}`
+      }`}
+    >
+      <span className="text-xs">{ring.name}</span>
+      {selectedRinger === ring.id && <span className="text-[10px]">✅ Active</span>}
+    </div>
+  ))}
                 </div>
               </div>
 
