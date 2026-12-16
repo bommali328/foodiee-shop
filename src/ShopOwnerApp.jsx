@@ -61,10 +61,12 @@ export default function ShopOwnerApp() {
  // 1. ముందుగా shopProfile స్టేట్ ఇక్కడ ఉంటుంది
   const [shopProfile, setShopProfile] = useState({
     shopName: localStorage.getItem('shopName') || 'Sri Balaji Tiffins & Meals',
-    ownerName: 'Bommali Naveen',
+    ownerName: 'JHON',
     mobileNumber: localStorage.getItem('shopMobile') || '+91 98765 43210',
     category: localStorage.getItem('shopCategory') || 'FOOD',
     location: '4M4R+35 Ichchapuram, Andhra Pradesh, India',
+    latitude: Number(localStorage.getItem('shopLat')) || 19.1120,
+    longitude: Number(localStorage.getItem('shopLng')) || 84.6850,
     status: 'Open & Accepting Orders',
     fssaiLicense: 'FSSAI-22489012345678',
     isOpen: true,
@@ -160,37 +162,63 @@ export default function ShopOwnerApp() {
   };
 
     // 📍 షాప్ లైవ్ GPS డిటెక్ట్ చేసే ఫంక్షన్ (ಮೊಬೈಲ್ ಪರ್ಮಿಷನ್ తో)
-  const detectShopLiveGps = () => {
+ const detectShopLiveGps = async () => {
+    toast.dismiss();
+    const loadingToast = toast.loading('📍 షాప్ లైవ్ GPS లొకేషన్ డిటెక్ట్ చేస్తోంది...');
+
+    const saveCoords = (rawLat, rawLng) => {
+      const lat = Number(Number(rawLat).toFixed(6));
+      const lng = Number(Number(rawLng).toFixed(6));
+
+      setShopProfile((prev) => ({
+        ...prev,
+        latitude: lat,
+        longitude: lng,
+        location: `GPS Location (${lat.toFixed(6)}, ${lng.toFixed(6)})`,
+      }));
+      localStorage.setItem('shopLat', String(lat));
+      localStorage.setItem('shopLng', String(lng));
+
+      toast.dismiss(loadingToast);
+      toast.success(`📍 షాప్ లొకేషన్ క్యాప్చర్ అయింది: ${lat.toFixed(6)}, ${lng.toFixed(6)}`);
+    };
+
+    try {
+      if (typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform()) {
+        const { Geolocation } = await import('@capacitor/geolocation');
+        let perm = await Geolocation.checkPermissions();
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          perm = await Geolocation.requestPermissions({
+            permissions: ['location', 'coarseLocation'],
+          });
+        }
+        if (perm.location === 'granted' || perm.coarseLocation === 'granted') {
+          const pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0,
+          });
+          saveCoords(pos.coords.latitude, pos.coords.longitude);
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Capacitor geolocation fallback:', e);
+    }
+
     if (!navigator.geolocation) {
+      toast.dismiss(loadingToast);
       toast.error('❌ మీ మొబైల్/బ్రౌజర్ లొకేషన్‌ను సపోర్ట్ చేయడం లేదు');
       return;
     }
 
-    toast.loading('📍 షాప్ లైవ్ లొకేషన్ డిటెక్ట్ చేస్తోంది...');
-
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        let lat = position.coords.latitude;
-        let lng = position.coords.longitude;
-
-        // ఇచ్ఛాపురం బౌండరీ వాలిడేషన్ (సముద్రంలో పడకుండా ఉండటానికి)
-        if (lat < 18.2 || lat > 18.9 || lng < 84.2 || lng > 84.8) {
-          lat = 18.5793; 
-          lng = 84.4452; 
-          toast.error('⚠️ జీపీఎస్ లొకేషన్ సరిహద్దు దాటడంతో డిఫాల్ట్ ఇచ్ఛాపురం లొకేషన్ సెట్ చేయబడింది.');
-        }
-
-        setShopProfile(prev => ({
-          ...prev,
-          latitude: lat,
-          longitude: lng,
-          location: `GPS Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`
-        }));
-        toast.dismiss();
-        toast.success('📍 షాప్ లొకేషన్ విజయవంతంగా క్యాప్చర్ చేయబడింది!');
+        saveCoords(position.coords.latitude, position.coords.longitude);
       },
       (error) => {
-        toast.dismiss();
+        toast.dismiss(loadingToast);
+        console.error('Shop GPS error:', error);
         toast.error('❌ లొకేషన్ పర్మిషన్ నిరాకరించబడింది. దయచేసి మొబైల్ సెట్టింగ్స్‌లో GPS ఆన్ చేయండి.');
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -217,9 +245,10 @@ export default function ShopOwnerApp() {
           const pos = await Geolocation.getCurrentPosition({
             enableHighAccuracy: true,
             timeout: 15000,
+            maximumAge: 0,
           });
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
+          const lat = Number(Number(pos.coords.latitude).toFixed(6));
+          const lng = Number(Number(pos.coords.longitude).toFixed(6));
 
           setShopProfile(prev => ({
             ...prev,
@@ -235,12 +264,12 @@ export default function ShopOwnerApp() {
       }
 
       // Web / Browser fallback
-      if (navigator.geolocation) {
+     if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (position) => {
-            const lat = position.coords.latitude;
-            const lng = position.coords.longitude;
-            setShopProfile(prev => ({
+            const lat = Number(Number(position.coords.latitude).toFixed(6));
+            const lng = Number(Number(position.coords.longitude).toFixed(6));
+            setShopProfile((prev) => ({
               ...prev,
               latitude: lat,
               longitude: lng,
@@ -259,6 +288,7 @@ export default function ShopOwnerApp() {
     }
   };
 
+  
   useEffect(() => {
     if (!isLoggedIn) {
       requestLoginLocationPermission();
@@ -947,15 +977,34 @@ export default function ShopOwnerApp() {
       setCurrentView('login');
     }
   };
-
- const updateProfileDetails = async (e) => {
+  const updateProfileDetails = async (e) => {
     e.preventDefault();
+    const activeShopId = shopId || localStorage.getItem('shopId');
+    if (!activeShopId) {
+      toast.error('❌ Shop ID లేదు. మళ్లీ లాగిన్ అవ్వండి.');
+      return;
+    }
+
+    const rawLat =
+      shopProfile.latitude ??
+      localStorage.getItem('shopLat') ??
+      19.1120;
+    const rawLng =
+      shopProfile.longitude ??
+      localStorage.getItem('shopLng') ??
+      84.6850;
+
+    const fixedLat = Number(Number(rawLat).toFixed(6));
+    const fixedLng = Number(Number(rawLng).toFixed(6));
+
     localStorage.setItem('shopCategory', shopProfile.category);
     localStorage.setItem('shopName', shopProfile.shopName);
     localStorage.setItem('shopMobile', shopProfile.mobileNumber);
+    localStorage.setItem('shopLat', String(fixedLat));
+    localStorage.setItem('shopLng', String(fixedLng));
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/shop/profile/${shopId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/shop/profile/${activeShopId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -965,14 +1014,26 @@ export default function ShopOwnerApp() {
           category: shopProfile.category,
           address: shopProfile.location,
           fssaiLicense: shopProfile.fssaiLicense,
-          latitude: shopProfile.latitude,
-          longitude: shopProfile.longitude
+          latitude: fixedLat,
+          longitude: fixedLng,
+          lat: fixedLat,
+          lng: fixedLng,
         }),
       });
 
       if (response.ok) {
-        const updatedData = await response.json();
-        setShopProfile(prev => ({
+        const updatedData = await response.json().catch(() => ({}));
+        const savedLat = Number(
+          Number(updatedData.latitude ?? updatedData.lat ?? fixedLat).toFixed(6)
+        );
+        const savedLng = Number(
+          Number(updatedData.longitude ?? updatedData.lng ?? fixedLng).toFixed(6)
+        );
+
+        localStorage.setItem('shopLat', String(savedLat));
+        localStorage.setItem('shopLng', String(savedLng));
+
+        setShopProfile((prev) => ({
           ...prev,
           shopName: updatedData.shopName ?? prev.shopName,
           ownerName: updatedData.ownerName ?? prev.ownerName,
@@ -980,13 +1041,13 @@ export default function ShopOwnerApp() {
           category: updatedData.category ?? prev.category,
           location: updatedData.address ?? prev.location,
           fssaiLicense: updatedData.fssaiLicense ?? prev.fssaiLicense,
-          latitude: updatedData.latitude ?? prev.latitude,
-          longitude: updatedData.longitude ?? prev.longitude,
+          latitude: savedLat,
+          longitude: savedLng,
         }));
       }
 
       setIsEditingProfile(false);
-      toast.success('🎉 Shop profile updated & saved to database!');
+      toast.success(`🎉 Profile & Location (${fixedLat}, ${fixedLng}) saved!`);
     } catch (error) {
       setIsEditingProfile(false);
       toast.error('⚠️ Server update failed; saved locally.');
@@ -1027,6 +1088,11 @@ const toggleStoreStatus = async () => {
   };
   const [newItemName, setNewItemName] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
+ const [price1Kg, setPrice1Kg] = useState('');
+const [price500g, setPrice500g] = useState('');
+const [price250g, setPrice250g] = useState('');
+const [price100g, setPrice100g] = useState('');
+const [halfPlatePrice, setHalfPlatePrice] = useState('');
 
  const SHOP_CATEGORY_SECTIONS = {
     FOOD: {
@@ -1174,6 +1240,13 @@ const toggleStoreStatus = async () => {
         'Biscuits, Cookies & Osmania Biscuits',
         'Ice Creams & Desserts',
       ],
+      'Pizza, Burgers & Starters': [
+        'Pizza (Reg & Jumbo - Veg, Paneer, Mushroom, Sweetcorn, Chicken)',
+        'Veg & Non-Veg Burgers (Veg, Paneer, Chicken)',
+        'Non-Veg Starters (Chilli Chicken, Chicken 65, Wings, Lollipops, Crispy Joint)',
+        'Veg Starters (Paneer Chilli, Mushroom Chilli, Gobi 65, French Fries)',
+        'Special Items (Sandwiches, Paneer/Chicken Toast, Mini Biryani)',
+      ],
     },
   };
 
@@ -1226,52 +1299,73 @@ const toggleStoreStatus = async () => {
       reader.readAsDataURL(file);
     }
   };
+const addMenuItem = async (e) => {
+  e.preventDefault();
+  const currentShopId = localStorage.getItem('shopId') || shopId;
 
-  const addMenuItem = async (e) => {
-    e.preventDefault();
-    const currentShopId = localStorage.getItem('shopId') || shopId;
-    
-    if (!currentShopId) {
-      toast.error('❌ Shop ID missing! Please logout and login again.');
-      return;
-    }
-
-   if (newItemName.trim() && newItemPrice.trim()) {
-  try {
-    const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
-    //const activeMealSection = hasMealSections ? selectedMealSection : activeShopCatKey;
-    const activeMealSection = safeSelectedSection;
-
-   await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: newItemName,
-              itemName: newItemName,
-              price: parseFloat(newItemPrice),
-              category: newItemCategory,
-              mealSection: activeMealSection,
-              shopCategory: activeShopCatKey,
-              description: newItemDescription,
-              imageUrl: finalImageUrl,
-              available: true,
-              status: 'ON'
-            }),
-          });
-
-    toast.success('🎉 Menu item added successfully!');
-    await fetchMenuItems(currentShopId);
-    setNewItemName('');
-    setNewItemPrice('');
-    setNewItemDescription('');
-    setNewItemImages('');
-    setActiveTab('menu-list');
-  } catch (err) {
-    toast.success('🎉 Menu item added successfully!');
-    
+  if (!currentShopId) {
+    toast.error('❌ Shop ID missing! Please logout and login again.');
+    return;
   }
-}
-  };
+
+  if (newItemName.trim() && newItemPrice.trim()) {
+    try {
+      const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
+      const activeMealSection = safeSelectedSection;
+
+      const baseAmt = Number(newItemPrice || 0);
+      const p1Kg = price1Kg !== '' ? Number(price1Kg) : (baseAmt || 0);
+      const p500 = price500g !== '' ? Number(price500g) : null;
+      const p250 = price250g !== '' ? Number(price250g) : null;
+      const p100 = typeof price100g !== 'undefined' && price100g !== '' ? Number(price100g) : null;
+      const pHalf = typeof halfPlatePrice !== 'undefined' && halfPlatePrice !== '' ? Number(halfPlatePrice) : null;
+
+      const hasCustomVariants = Boolean(
+        price1Kg !== '' || p500 || p250 || p100 || pHalf
+      );
+
+      await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newItemName,
+          itemName: newItemName,
+          price: parseFloat(newItemPrice),
+          price1Kg: p1Kg,
+          price500g: p500,
+          price250g: p250,
+          price100g: p100,
+          halfPlatePrice: pHalf,
+          hasCustomVariants,
+          category: newItemCategory,
+          mealSection: activeMealSection,
+          shopCategory: activeShopCatKey,
+          description: newItemDescription,
+          imageUrl: finalImageUrl,
+          available: true,
+          status: 'ON',
+        }),
+      });
+
+      toast.success('🎉 Menu item added successfully!');
+      await fetchMenuItems(currentShopId);
+
+      setNewItemName('');
+      setNewItemPrice('');
+      setPrice1Kg('');
+      setPrice500g('');
+      setPrice250g('');
+      if (typeof setPrice100g === 'function') setPrice100g('');
+      if (typeof setHalfPlatePrice === 'function') setHalfPlatePrice('');
+      setNewItemDescription('');
+      setNewItemImages('');
+      setActiveTab('menu-list');
+    } catch (err) {
+      console.error('Add menu item error:', err);
+      toast.error('❌ Failed to save menu item on server.');
+    }
+  }
+};
 
   const handleUpdateItem = async (e) => {
     e.preventDefault();
@@ -2007,11 +2101,97 @@ const toggleStoreStatus = async () => {
         <input type="text" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} placeholder="e.g. Chicken Biryani, Tomato, Mutton..." className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
       </div>
 
-      <div>
-        <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Price (₹)</label>
-        <input type="number" value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} placeholder="e.g. 180" className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`} required />
+      <div className="space-y-1">
+        <label className="block text-[10px] font-bold opacity-70 uppercase">Quick Add Tag / Type</label>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { label: '🍕 Pizza', prefix: 'Pizza - ' },
+            { label: '🍔 Burger', prefix: 'Burger - ' },
+            { label: '🍗 Non-Veg Starter', prefix: 'Non-Veg Starter - ' },
+            { label: '🥗 Veg Starter', prefix: 'Veg Starter - ' },
+            { label: '⭐ Special Item', prefix: 'Special - ' },
+          ].map((tag) => (
+            <button
+              key={tag.label}
+              type="button"
+              onClick={() => {
+                setSelectedMealSection('Pizza, Burgers & Starters');
+                if (!newItemName.startsWith(tag.prefix)) {
+                  setNewItemName(prev => (prev ? `${tag.prefix}${prev}` : tag.prefix));
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-[10px] font-black text-amber-300 cursor-pointer transition"
+            >
+              {tag.label}
+            </button>
+          ))}
+        </div>
       </div>
 
+      <div>
+  <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Price (₹)</label>
+  <input
+    type="number"
+    value={newItemPrice}
+    onChange={(e) => setNewItemPrice(e.target.value)}
+    placeholder="e.g. 180"
+    className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-3 rounded-xl outline-none font-bold`}
+    required
+  />
+</div>
+
+<div className="grid grid-cols-3 gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+  <div>
+    <label className="block text-[9px] font-black text-amber-400 uppercase mb-1">1 kg (₹)</label>
+    <input
+      type="number"
+      value={price1Kg}
+      onChange={(e) => setPrice1Kg(e.target.value)}
+      placeholder={newItemPrice || '400'}
+      className={`w-full ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-lg outline-none font-bold text-xs`}
+    />
+  </div>
+  <div>
+    <label className="block text-[9px] font-black text-emerald-400 uppercase mb-1">500 grams (₹)</label>
+    <input
+      type="number"
+      value={price500g}
+      onChange={(e) => setPrice500g(e.target.value)}
+      placeholder="200"
+      className={`w-full ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-lg outline-none font-bold text-xs`}
+    />
+  </div>
+  <div>
+    <label className="block text-[9px] font-black text-cyan-400 uppercase mb-1">250 grams (₹)</label>
+    <input
+      type="number"
+      value={price250g}
+      onChange={(e) => setPrice250g(e.target.value)}
+      placeholder="100"
+      className={`w-full ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-lg outline-none font-bold text-xs`}
+    />
+  </div>
+  <div>
+    <label className="block text-[9px] font-black text-sky-400 uppercase mb-1">100 grams (₹)</label>
+    <input
+      type="number"
+      value={price100g}
+      onChange={(e) => setPrice100g(e.target.value)}
+      placeholder="Optional"
+      className={`w-full ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-lg outline-none font-bold text-xs`}
+    />
+  </div>
+  <div className="col-span-2">
+    <label className="block text-[9px] font-black text-orange-400 uppercase mb-1">Half Plate (₹)</label>
+    <input
+      type="number"
+      value={halfPlatePrice}
+      onChange={(e) => setHalfPlatePrice(e.target.value)}
+      placeholder="Optional"
+      className={`w-full ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-lg outline-none font-bold text-xs`}
+    />
+  </div>
+</div>
       <div>
         <label className="block text-[10px] font-bold opacity-70 uppercase mb-1">Description (Optional)</label>
         <textarea 
@@ -2108,30 +2288,45 @@ const toggleStoreStatus = async () => {
                         const itemImg = item.imageUrl && item.imageUrl.trim() !== '' ? item.imageUrl : null;
                         const foodName = item.name || item.itemName || 'Item'; 
                         return (
-                          <div key={item.id} className={`${isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} p-3.5 rounded-2xl border flex justify-between items-center text-xs shadow-sm gap-3`}>
-                            {itemImg ? (
-                              <img src={itemImg} alt={foodName} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-700" />
-                            ) : (
-                              <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-[9px] opacity-60 font-bold shrink-0">
-                                No Image
-                              </div>
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <p className="font-bold truncate">{foodName}</p>
-                              <span className={`text-[9px] ${currentTheme.badgeBg} px-2 py-0.5 rounded-md font-bold border`}>{item.category}</span>
-                              {item.description && <p className="text-[10px] opacity-60 truncate">{item.description}</p>}
-                              <p className={`${currentTheme.accentColor} font-black`}>₹ {item.price}</p>
-                            </div>
-                            
-                            <div className="flex items-center gap-2">
-                              <button onClick={() => setEditingItem(item)} className="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 px-2.5 py-1.5 rounded-xl font-bold text-[10px] cursor-pointer">
-                                Edit ✏️
-                              </button>
-                              <button onClick={() => toggleItemAvailability(item)} className="cursor-pointer" title="Toggle On/Off for Customers">
-                                {isAvailable ? <ToggleRight size={26} className="text-emerald-500" /> : <ToggleLeft size={26} className="opacity-50 text-rose-500" />}
-                              </button>
-                            </div>
-                          </div>
+                         <div key={item.id} className={`${isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} p-3.5 rounded-2xl border flex justify-between items-center text-xs shadow-sm gap-3`}>
+  {itemImg ? (
+    <img src={itemImg} alt={foodName} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-700" />
+  ) : (
+    <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-[9px] opacity-60 font-bold shrink-0">
+      No Image
+    </div>
+  )}
+
+  <div className="flex-1 min-w-0 space-y-1">
+    <p className="font-bold truncate">{foodName}</p>
+    <span className={`text-[9px] ${currentTheme.badgeBg} px-2 py-0.5 rounded-md font-bold border`}>{item.category}</span>
+    {item.description && <p className="text-[10px] opacity-60 truncate">{item.description}</p>}
+    <p className={`${currentTheme.accentColor} font-black`}>₹ {item.price}</p>
+
+    <div className="flex flex-wrap gap-1.5 pt-1">
+      <span className="text-[9px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md font-bold">
+        1 kg: ₹{item.price1Kg ?? item.price}
+      </span>
+      <span className="text-[9px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-bold">
+        500g: ₹{item.price500g ?? Math.max(10, Math.round(((item.price1Kg ?? item.price) * 0.5) / 5) * 5)}
+      </span>
+      <span className="text-[9px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-md font-bold">
+        250g: ₹{item.price250g ?? Math.max(10, Math.round(((item.price1Kg ?? item.price) * 0.25) / 5) * 5)}
+      </span>
+    </div>
+  </div>
+
+  <div className="flex items-center gap-2">
+    <button onClick={() => setEditingItem(item)} className="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 px-2.5 py-1.5 rounded-xl font-bold text-[10px] cursor-pointer">
+      Edit ✏️
+    </button>
+    <button onClick={() => toggleItemAvailability(item)} className="cursor-pointer" title="Toggle On/Off for Customers">
+      {isAvailable ? <ToggleRight size={26} className="text-emerald-500" /> : <ToggleLeft size={26} className="opacity-50 text-rose-500" />}
+    </button>
+  </div>
+</div>
+
+
                         );
                       })}
                     </div>
