@@ -303,8 +303,75 @@ export default function ShopOwnerApp() {
   const [adminChatInput, setAdminChatInput] = useState('');
   const [unreadAdminChatCount, setUnreadAdminChatCount] = useState(0);
   const adminStompClientRef = useRef(null);
+const SHOP_BUSINESS_CATEGORIES = [
+    {
+      type: 'VEGETABLES',
+      label: 'Vegetables',
+      emoji: '🥦',
+      tag: 'Farm Fresh',
+      gradient: 'from-lime-500/20 via-emerald-500/15 to-green-900/30 border-lime-400/50',
+      activeGradient: 'bg-gradient-to-br from-lime-400 via-emerald-500 to-green-600 text-slate-950 border-lime-200 shadow-lime-500/40',
+    },
+    {
+      type: 'FRUITS',
+      label: 'Fruits',
+      emoji: '🍓',
+      tag: 'Orchard Pick',
+      gradient: 'from-pink-500/20 via-rose-500/15 to-orange-900/30 border-rose-400/50',
+      activeGradient: 'bg-gradient-to-br from-rose-400 via-pink-500 to-orange-500 text-slate-950 border-rose-200 shadow-rose-500/40',
+    },
+    {
+      type: 'DAIRY_BREAD',
+      label: 'Dairy & Bread',
+      emoji: '🥛',
+      tag: 'Morning Bake',
+      gradient: 'from-sky-500/20 via-cyan-500/15 to-indigo-900/30 border-sky-400/50',
+      activeGradient: 'bg-gradient-to-br from-sky-300 via-cyan-400 to-blue-500 text-slate-950 border-sky-100 shadow-sky-500/40',
+    },
+    {
+      type: 'MEAT_SEAFOOD',
+      label: 'Meat & Seafood',
+      emoji: '🥩',
+      tag: 'Coastal Cut',
+      gradient: 'from-red-500/20 via-rose-600/15 to-slate-900/40 border-red-400/50',
+      activeGradient: 'bg-gradient-to-br from-red-500 via-rose-600 to-orange-600 text-white border-red-200 shadow-red-500/40',
+    },
+    {
+      type: 'GROCERY',
+      label: 'Grocery',
+      emoji: '🛒',
+      tag: 'Daily Mart',
+      gradient: 'from-emerald-500/20 via-teal-500/15 to-slate-900/30 border-emerald-400/50',
+      activeGradient: 'bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 border-emerald-200 shadow-emerald-500/40',
+    },
+    {
+      type: 'FOOD',
+      label: 'Food',
+      emoji: '🍔',
+      tag: 'Kitchen Hub',
+      gradient: 'from-amber-500/20 via-orange-500/15 to-yellow-900/30 border-amber-400/50',
+      activeGradient: 'bg-gradient-to-br from-amber-400 via-orange-500 to-yellow-400 text-slate-950 border-amber-200 shadow-amber-500/40',
+    },
+    {
+      type: 'MEDICINE',
+      label: 'Medicine',
+      emoji: '💊',
+      tag: 'Basic Care',
+      gradient: 'from-teal-500/20 via-cyan-600/15 to-emerald-950/30 border-teal-400/50',
+      activeGradient: 'bg-gradient-to-br from-teal-400 via-emerald-500 to-cyan-600 text-slate-950 border-teal-200 shadow-teal-500/40',
+    },
+    {
+      type: 'PUJA_SAMAGRI',
+      label: 'Puja Samagri',
+      emoji: '🪔',
+      tag: 'Sacred Kit',
+      gradient: 'from-fuchsia-500/20 via-amber-500/15 to-purple-950/30 border-fuchsia-400/50',
+      activeGradient: 'bg-gradient-to-br from-amber-400 via-fuchsia-500 to-purple-600 text-white border-amber-200 shadow-fuchsia-500/40',
+    },
+  ];
 
- const getCategoryTheme = (cat, dark) => {
+  const getCategoryTheme = (cat, dark) => {
+
   const upperCat = (cat || '').toUpperCase();
   if (upperCat.includes('GROCERY')) {
     return {
@@ -886,7 +953,13 @@ export default function ShopOwnerApp() {
         // కొత్త షాప్ రెస్పాన్స్‌లో వచ్చిన కేటగిరీకి మొదటి ప్రాధాన్యత ఇవ్వండి
         const rawCat = (data.category || data.shop?.category || data.bikeNumber || 'FOOD').toUpperCase();
         let currentCategory = 'FOOD';
-        if (rawCat.includes('GROCERY')) currentCategory = 'GROCERY';
+        if (rawCat.includes('VEG')) currentCategory = 'VEGETABLES';
+        else if (rawCat.includes('FRUIT')) currentCategory = 'FRUITS';
+        else if (rawCat.includes('DAIRY') || rawCat.includes('BREAD')) currentCategory = 'DAIRY_BREAD';
+        else if (rawCat.includes('MEAT') || rawCat.includes('SEA') || rawCat.includes('FISH')) currentCategory = 'MEAT_SEAFOOD';
+        else if (rawCat.includes('MED') || rawCat.includes('PHARMA')) currentCategory = 'MEDICINE';
+        else if (rawCat.includes('PUJA') || rawCat.includes('POOJA')) currentCategory = 'PUJA_SAMAGRI';
+        else if (rawCat.includes('GROCERY')) currentCategory = 'GROCERY';
         else if (rawCat.includes('SWEET') || rawCat.includes('SNACK')) currentCategory = 'Sweets & Snacks';
         else currentCategory = 'FOOD';
 
@@ -1248,14 +1321,46 @@ const [halfPlatePrice, setHalfPlatePrice] = useState('');
         'Special Items (Sandwiches, Paneer/Chicken Toast, Mini Biryani)',
       ],
     },
+        VEGETABLES: {
+      'Leafy & Roots': ['Palak, Methi & Gongura', 'Potato, Onion & Tomato', 'Carrot, Beetroot & Radish'],
+      'Daily Sabzi': ['Brinjal, Okra & Beans', 'Capsicum, Cauliflower & Cabbage', 'Green Chilli, Ginger & Garlic'],
+    },
+    FRUITS: {
+      'Daily Fruits': ['Banana, Apple & Orange', 'Pomegranate, Papaya & Guava', 'Grapes, Mango & Watermelon'],
+      'Exotic & Cut': ['Fruit Bowls', 'Dry Dates & Berries'],
+    },
+    DAIRY_BREAD: {
+      'Milk & Curd': ['Toned & Full Cream Milk', 'Curd, Paneer & Butter', 'Cheese & Ghee'],
+      'Bakery Breads': ['Milk & White Bread', 'Brown & Multigrain Bread', 'Buns, Pav & Rusk'],
+    },
+    MEAT_SEAFOOD: {
+      'Poultry & Meat': ['Chicken Cuts & Boneless', 'Mutton Curry & Biryani Cut', 'Farm & Country Eggs'],
+      'Seafood': ['Fresh Fish & Steaks', 'Prawns & Crabs'],
+    },
+    MEDICINE: {
+      'Basic Care': ['Fever, Cold & Pain Relief', 'Antacids & Digestion', 'Bandages, Antiseptic & Cotton', 'ORS, Vitamins & Thermometers'],
+    },
+    PUJA_SAMAGRI: {
+      'Daily Puja': ['Agarbatti, Camphor & Deepak', 'Puja Oil, Cotton Wicks & Matchbox', 'Kumkum, Haldi, Chandan & Akshata'],
+      'Festive Kits': ['Vrat & Abhishekam Packs', 'Brass Diya & Kalash Items'],
+    },
   };
 
- const normalizeShopCategoryKey = (cat) => {
-    const upper = (cat || '').toUpperCase();
+   const normalizeShopCategoryKey = (cat) => {
+    const upper = String(cat || '').toUpperCase();
+    if (upper.includes('VEG')) return 'VEGETABLES';
+    if (upper.includes('FRUIT')) return 'FRUITS';
+    if (upper.includes('DAIRY') || upper.includes('BREAD')) return 'DAIRY_BREAD';
+    if (upper.includes('MEAT') || upper.includes('SEA') || upper.includes('FISH') || upper.includes('CHICKEN')) {
+      return 'MEAT_SEAFOOD';
+    }
+    if (upper.includes('MED') || upper.includes('PHARMA')) return 'MEDICINE';
+    if (upper.includes('PUJA') || upper.includes('POOJA')) return 'PUJA_SAMAGRI';
     if (upper.includes('GROCERY')) return 'GROCERY';
-    if (upper.includes('SWEET') || upper.includes('SNACK')) return 'Sweets & Snacks';
+    if (upper.includes('SWEET') || upper.includes('SNACK')) return 'FOOD';
     return 'FOOD';
   };
+
 
   const activeShopCatKey = normalizeShopCategoryKey(shopProfile.category);
   const activeSectionsMap = SHOP_CATEGORY_SECTIONS[activeShopCatKey] || SHOP_CATEGORY_SECTIONS.FOOD;
@@ -1591,49 +1696,47 @@ const addMenuItem = async (e) => {
                 <p className="text-[11px] font-bold mt-1 uppercase tracking-widest opacity-70">Foodiee Merchant Hub</p>
               </div>
               
-              <form onSubmit={handleRegister} className="space-y-4 text-xs text-left pt-2">
-                <div className="space-y-3">
-                  <label className="block text-[10px] font-black uppercase tracking-widest pl-1 opacity-80">
-                    Select Business Category (3 Options)
-                  </label>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                      { 
-                        type: 'FOOD', 
-                        label: '🍔 Food / Tiffins', 
-                        gradient: 'from-amber-500/20 via-orange-500/20 to-yellow-500/20 border-amber-500/50',
-                        activeGradient: 'bg-gradient-to-br from-amber-500 to-orange-600 text-slate-950 border-amber-300 shadow-orange-500/40'
-                      },
-                      { 
-                        type: 'GROCERY', 
-                        label: '🛒 Grocery Store', 
-                        gradient: 'from-emerald-500/20 via-teal-500/20 to-green-500/20 border-emerald-500/50',
-                        activeGradient: 'bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 border-emerald-300 shadow-emerald-500/40'
-                      },
-                      { 
-                        type: 'Sweets & Snacks', 
-                        label: '🍬 Sweets & Snacks', 
-                        gradient: 'from-rose-500/20 via-red-500/20 to-pink-500/20 border-rose-500/50',
-                        activeGradient: 'bg-gradient-to-br from-rose-500 to-red-600 text-white border-rose-300 shadow-rose-500/40'
-                      }
-                    ].map((item) => (
-                      <button
-                        key={item.type}
-                        type="button"
-                        onClick={() => setCategory(item.type)}
-                        className={`py-3.5 px-2 rounded-2xl font-black text-[11px] transition-all duration-500 cursor-pointer border flex flex-col items-center justify-center gap-1.5 backdrop-blur-xl group relative overflow-hidden ${
-                          category === item.type 
-                            ? `${item.activeGradient} shadow-2xl scale-105 ring-2 ring-white/30 animate-pulse` 
-                            : `${item.gradient} hover:scale-[1.02] hover:border-opacity-100 shadow-lg`
-                        }`}
-                      >
-                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                        <span className="relative z-10 tracking-wide text-center">{item.label}</span>
-                        {category === item.type && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping"></span>
-                        )}
-                      </button>
-                    ))}
+                           <form onSubmit={handleRegister} className="space-y-4 text-xs text-left pt-2">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <label className="text-[10px] font-black uppercase tracking-widest opacity-80">
+                      Choose Shop Type (8 Categories)
+                    </label>
+                    <span className="text-[9px] font-black text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+                      {category}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {SHOP_BUSINESS_CATEGORIES.map((item) => {
+                      const isSelected = category === item.type;
+                      return (
+                        <button
+                          key={item.type}
+                          type="button"
+                          onClick={() => setCategory(item.type)}
+                          className={`p-3 rounded-2xl text-left transition-all duration-300 cursor-pointer border relative overflow-hidden ${
+                            isSelected
+                              ? `${item.activeGradient} shadow-xl scale-[1.02] ring-2 ring-white/40`
+                              : `bg-gradient-to-br ${item.gradient} hover:scale-[1.01] text-white`
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-lg">{item.emoji}</span>
+                            <span
+                              className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full ${
+                                isSelected
+                                  ? 'bg-slate-950/20 text-slate-950'
+                                  : 'bg-black/30 text-slate-200'
+                              }`}
+                            >
+                              {item.tag}
+                            </span>
+                          </div>
+                          <p className="font-black text-xs mt-1.5 tracking-tight">{item.label}</p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -2532,9 +2635,14 @@ const addMenuItem = async (e) => {
 
                   <label className="text-[10px] opacity-70 font-bold">Category</label>
                   <select value={shopProfile.category} onChange={(e) => setShopProfile({...shopProfile, category: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'} border p-2 rounded-xl font-bold outline-none cursor-pointer`}>
-                    <option value="FOOD">FOOD</option>
-                    <option value="GROCERY">GROCERY</option>
-                    <option value="Sweets & Snacks">Sweets & Snacks</option>
+                    <option value="VEGETABLES">Vegetables</option>
+                    <option value="FRUITS">Fruits</option>
+                    <option value="DAIRY_BREAD">Dairy & Bread</option>
+                    <option value="MEAT_SEAFOOD">Meat & Seafood</option>
+                    <option value="GROCERY">Grocery</option>
+                    <option value="FOOD">Food</option>
+                    <option value="MEDICINE">Medicine</option>
+                    <option value="PUJA_SAMAGRI">Puja Samagri</option>
                   </select>
 
                   <label className="text-[10px] opacity-70 font-bold">Address / Location</label>
