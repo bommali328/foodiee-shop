@@ -1414,44 +1414,47 @@ const addMenuItem = async (e) => {
   }
 
   if (newItemName.trim() && newItemPrice.trim()) {
-    try {
-      const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
-      const activeMealSection = safeSelectedSection;
+  try {
+    const finalImageUrl = newItemImages && newItemImages.trim() !== '' ? newItemImages : '';
+    const activeMealSection = safeSelectedSection;
 
-      const baseAmt = Number(newItemPrice || 0);
-      const p1Kg = price1Kg !== '' ? Number(price1Kg) : (baseAmt || 0);
-      const p500 = price500g !== '' ? Number(price500g) : null;
-      const p250 = price250g !== '' ? Number(price250g) : null;
-      const p100 = typeof price100g !== 'undefined' && price100g !== '' ? Number(price100g) : null;
-      const pHalf = typeof halfPlatePrice !== 'undefined' && halfPlatePrice !== '' ? Number(halfPlatePrice) : null;
+    const toPosOrNull = (v) => {
+      if (v === null || v === undefined || String(v).trim() === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
 
-      const hasCustomVariants = Boolean(
-        price1Kg !== '' || p500 || p250 || p100 || pHalf
-      );
+    const baseAmt = toPosOrNull(newItemPrice);
+    const p1Kg = toPosOrNull(price1Kg);
+    const p500 = toPosOrNull(price500g);
+    const p250 = toPosOrNull(price250g);
+    const p100 = typeof price100g !== 'undefined' ? toPosOrNull(price100g) : null;
+    const pHalf = typeof halfPlatePrice !== 'undefined' ? toPosOrNull(halfPlatePrice) : null;
 
-      await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newItemName,
-          itemName: newItemName,
-          price: parseFloat(newItemPrice),
-          price1Kg: p1Kg,
-          price500g: p500,
-          price250g: p250,
-          price100g: p100,
-          halfPlatePrice: pHalf,
-          hasCustomVariants,
-          category: newItemCategory,
-          mealSection: activeMealSection,
-          shopCategory: activeShopCatKey,
-          description: newItemDescription,
-          imageUrl: finalImageUrl,
-          available: true,
-          status: 'ON',
-        }),
-      });
+    const hasCustomVariants = Boolean(p1Kg || p500 || p250 || p100 || pHalf);
 
+    await fetch(`${API_BASE_URL}/api/food/add/${currentShopId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: newItemName,
+        itemName: newItemName,
+        price: baseAmt ?? p1Kg ?? 0,
+        price1Kg: p1Kg,
+        price500g: p500,
+        price250g: p250,
+        price100g: p100,
+        halfPlatePrice: pHalf,
+        hasCustomVariants,
+        category: newItemCategory,
+        mealSection: activeMealSection,
+        shopCategory: activeShopCatKey,
+        description: newItemDescription,
+        imageUrl: finalImageUrl,
+        available: true,
+        status: 'ON',
+      }),
+    });
       toast.success('🎉 Menu item added successfully!');
       await fetchMenuItems(currentShopId);
 
@@ -2407,16 +2410,23 @@ const addMenuItem = async (e) => {
     <p className={`${currentTheme.accentColor} font-black`}>₹ {item.price}</p>
 
     <div className="flex flex-wrap gap-1.5 pt-1">
-      <span className="text-[9px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md font-bold">
-        1 kg: ₹{item.price1Kg ?? item.price}
-      </span>
-      <span className="text-[9px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-bold">
-        500g: ₹{item.price500g ?? Math.max(10, Math.round(((item.price1Kg ?? item.price) * 0.5) / 5) * 5)}
-      </span>
-      <span className="text-[9px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-md font-bold">
-        250g: ₹{item.price250g ?? Math.max(10, Math.round(((item.price1Kg ?? item.price) * 0.25) / 5) * 5)}
-      </span>
-    </div>
+  {Number(item.price1Kg) > 0 && (
+    <span className="text-[9px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md font-bold">
+      1 kg: ₹{item.price1Kg}
+    </span>
+  )}
+  {Number(item.price500g) > 0 && (
+    <span className="text-[9px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-bold">
+      1/2 kg: ₹{item.price500g}
+    </span>
+  )}
+  {Number(item.price250g) > 0 && (
+    <span className="text-[9px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-md font-bold">
+      1/4 kg: ₹{item.price250g}
+    </span>
+  )}
+</div>
+
   </div>
 
   <div className="flex items-center gap-2">
@@ -2793,6 +2803,44 @@ const addMenuItem = async (e) => {
                 <label className="block text-[10px] opacity-70 font-bold mb-1">Price (₹)</label>
                 <input type="number" value={editingItem.price || ''} onChange={(e) => setEditingItem({...editingItem, price: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'} border p-2.5 rounded-xl font-bold outline-none`} required />
               </div>
+              <div className="grid grid-cols-3 gap-2">
+  <input
+    type="number"
+    value={editingItem.price1Kg ?? ''}
+    onChange={(e) =>
+      setEditingItem({
+        ...editingItem,
+        price1Kg: e.target.value === '' ? null : Number(e.target.value),
+      })
+    }
+    placeholder="1 kg (₹)"
+    className="bg-slate-950 border border-slate-800 p-2 rounded-xl font-bold outline-none"
+  />
+  <input
+    type="number"
+    value={editingItem.price500g ?? ''}
+    onChange={(e) =>
+      setEditingItem({
+        ...editingItem,
+        price500g: e.target.value === '' ? null : Number(e.target.value),
+      })
+    }
+    placeholder="1/2 kg (₹)"
+    className="bg-slate-950 border border-slate-800 p-2 rounded-xl font-bold outline-none"
+  />
+  <input
+    type="number"
+    value={editingItem.price250g ?? ''}
+    onChange={(e) =>
+      setEditingItem({
+        ...editingItem,
+        price250g: e.target.value === '' ? null : Number(e.target.value),
+      })
+    }
+    placeholder="1/4 kg (₹)"
+    className="bg-slate-950 border border-slate-800 p-2 rounded-xl font-bold outline-none"
+  />
+</div>
               <div>
                 <label className="block text-[10px] opacity-70 font-bold mb-1">Description</label>
                 <input type="text" value={editingItem.description || ''} onChange={(e) => setEditingItem({...editingItem, description: e.target.value})} className={`w-full ${isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'} border p-2.5 rounded-xl font-bold outline-none text-xs`} />
